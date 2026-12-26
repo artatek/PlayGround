@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
   <title>CRYPT // RUNNER</title>
   <style>
-    :root { --ink:#090816; --paper:#e7d8ad; --red:#dc4c4c; --blue:#59a7ca; --gold:#e0b64b; }
+    :root { --ink:#060812; --paper:#e7fbff; --red:#ff2bd6; --blue:#18d7ff; --gold:#ffe66d; }
     * { box-sizing:border-box; }
-    html,body { width:100%; height:100%; margin:0; overflow:hidden; background:#080711; font-family:"Courier New",monospace; color:var(--paper); }
+    html,body { width:100%; height:100%; margin:0; overflow:hidden; background:#060812; font-family:"Courier New",monospace; color:var(--paper); }
     #game { position:relative; width:100%; height:100%; display:grid; place-items:center; image-rendering:pixelated; }
     canvas { display:block; width:100%; height:100%; image-rendering:pixelated; }
     #ui { position:absolute; inset:0; pointer-events:none; }
@@ -19,10 +19,10 @@
     #roomTitle { position:absolute; top:52px; width:100%; text-align:center; opacity:0; font-size:13px; letter-spacing:3px; transition:opacity .5s; }
     #overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:linear-gradient(#11112eaa,#080711ee); text-align:center; z-index:4; pointer-events:auto; }
     #overlay.hidden { display:none; }
-    h1 { margin:0 0 8px; color:#e7d8ad; font-size:clamp(34px,7vw,78px); letter-spacing:-5px; text-shadow:4px 4px #dc4c4c,8px 8px #090816; }
-    .subtitle { color:#8ab0bd; letter-spacing:5px; font-size:12px; margin-bottom:32px; }
-    .prompt { border:2px solid #e7d8ad; background:#17172e; color:#e7d8ad; padding:13px 18px; font:700 14px "Courier New",monospace; box-shadow:5px 5px #090816; cursor:pointer; }
-    .prompt:hover { background:#dc4c4c; transform:translate(2px,2px); box-shadow:3px 3px #090816; }
+    h1 { margin:0 0 8px; color:#e7fbff; font-size:clamp(34px,7vw,78px); letter-spacing:-5px; text-shadow:4px 4px #ff2bd6,8px 8px #090816,0 0 24px #18d7ff; }
+    .subtitle { color:#18d7ff; letter-spacing:5px; font-size:12px; margin-bottom:32px; }
+    .prompt { border:2px solid #18d7ff; background:#10162a; color:#e7fbff; padding:13px 18px; font:700 14px "Courier New",monospace; box-shadow:5px 5px #ff2bd6,0 0 18px #18d7ff55; cursor:pointer; }
+    .prompt:hover { background:#ff2bd6; color:#060812; transform:translate(2px,2px); box-shadow:3px 3px #18d7ff; }
     #touch { display:none; position:absolute; inset:auto 12px 12px; justify-content:space-between; pointer-events:none; z-index:3; }
     .controls { display:flex; gap:8px; align-items:flex-end; }
     .touchbtn { width:68px; height:68px; border:2px solid #e7d8ada0; border-radius:50%; background:#17172e99; color:#e7d8ad; font:900 20px "Courier New",monospace; pointer-events:auto; touch-action:none; box-shadow:2px 2px #090816; }
@@ -40,7 +40,7 @@
     <div id="roomTitle"></div>
     <div id="toast"></div>
   </div>
-  <div id="overlay"><h1>CRYPT<br>RUNNER</h1><div class="subtitle">A 2-BIT DESCENT</div><button class="prompt" id="start">ENTER THE CRYPT</button></div>
+  <div id="overlay"><h1>NEON<br>RUNNER</h1><div class="subtitle">SYNTH CITY // SECTOR 09</div><button class="prompt" id="start">JACK INTO THE GRID</button></div>
   <div id="touch">
     <div class="controls"><button class="touchbtn" data-key="left">◀</button><button class="touchbtn" data-key="right">▶</button></div>
     <div class="controls"><button class="touchbtn" data-key="jump">↑</button><button class="touchbtn action" data-key="attack">⚔</button></div>
@@ -104,14 +104,14 @@ function win(){S.running=false;const o=document.getElementById('overlay');o.clas
 function px(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));}
 function draw(){ctx.save();if(S.shake)ctx.translate(ir(-S.shake,S.shake),ir(-S.shake,S.shake));
   // sky
-  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#11112f');g.addColorStop(1,'#151525');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#09051d');g.addColorStop(.55,'#10182f');g.addColorStop(1,'#070913');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
   // moon / back columns
   ctx.fillStyle='#b9c6b1';ctx.beginPath();ctx.arc(W*.72,135,55,0,Math.PI*2);ctx.fill();ctx.fillStyle='#11112f';ctx.beginPath();ctx.arc(W*.72+18,125,55,0,Math.PI*2);ctx.fill();
   ctx.fillStyle='#0d0d20';for(let i=0;i<14;i++){const x=i*110-camera*.25%110;px(x,ground-220,50,220,'#0d0d20');px(x-10,ground-225,70,18,'#17172d');}
   // parallax spikes
   ctx.fillStyle='#17172e';for(let i=0;i<12;i++){const x=i*150-camera*.45%150;ctx.beginPath();ctx.moveTo(x,ground);ctx.lineTo(x+70,ground-100-rng(0,25));ctx.lineTo(x+140,ground);ctx.fill();}
   // platforms
-  for(const p of platforms){px(p.x-camera,p.y,p.w,p.h,'#25243a');px(p.x-camera,p.y,p.w,8,'#4d4b62');for(let x=p.x+12;x<p.x+p.w;x+=24){px(x-camera,p.y+17,10,4,'#191829');}}
+  for(const p of platforms){px(p.x-camera,p.y,p.w,p.h,'#14172b');px(p.x-camera,p.y,p.w,8,'#18d7ff');for(let x=p.x+12;x<p.x+p.w;x+=24){px(x-camera,p.y+17,10,4,'#ff2bd6');}}
   // chains
   ctx.fillStyle='#77758b';for(let x=260;x<1100;x+=270){for(let y=0;y<ground-170;y+=18){ctx.fillRect(x-camera,y,3,10);}}
   // exit
