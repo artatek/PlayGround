@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+  <title>CRYPT // RUNNER</title>
+  <style>
+    :root { --ink:#090816; --paper:#e7d8ad; --red:#dc4c4c; --blue:#59a7ca; --gold:#e0b64b; }
+    * { box-sizing:border-box; }
+    html,body { width:100%; height:100%; margin:0; overflow:hidden; background:#080711; font-family:"Courier New",monospace; color:var(--paper); }
+    #game { position:relative; width:100%; height:100%; display:grid; place-items:center; image-rendering:pixelated; }
+    canvas { display:block; width:100%; height:100%; image-rendering:pixelated; }
+    #ui { position:absolute; inset:0; pointer-events:none; }
+    .topbar { position:absolute; left:20px; right:20px; top:14px; display:flex; align-items:flex-start; justify-content:space-between; text-shadow:2px 2px #090816; }
+    #health { display:flex; gap:5px; }
+    .heart { width:20px; height:18px; background:var(--red); clip-path:polygon(0 20%,20% 20%,20% 0,40% 0,50% 25%,60% 0,80% 0,80% 20%,100% 20%,100% 60%,50% 100%,0 60%); filter:drop-shadow(2px 2px 0 #090816); }
+    .heart.empty { background:#4b3d50; }
+    #stats { text-align:right; font-size:14px; line-height:1.35; font-weight:bold; }
+    #roomTitle { position:absolute; top:52px; width:100%; text-align:center; opacity:0; font-size:13px; letter-spacing:3px; transition:opacity .5s; }
+    #overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:linear-gradient(#11112eaa,#080711ee); text-align:center; z-index:4; pointer-events:auto; }
+    #overlay.hidden { display:none; }
+    h1 { margin:0 0 8px; color:#e7d8ad; font-size:clamp(34px,7vw,78px); letter-spacing:-5px; text-shadow:4px 4px #dc4c4c,8px 8px #090816; }
+    .subtitle { color:#8ab0bd; letter-spacing:5px; font-size:12px; margin-bottom:32px; }
+    .prompt { border:2px solid #e7d8ad; background:#17172e; color:#e7d8ad; padding:13px 18px; font:700 14px "Courier New",monospace; box-shadow:5px 5px #090816; cursor:pointer; }
+    .prompt:hover { background:#dc4c4c; transform:translate(2px,2px); box-shadow:3px 3px #090816; }
+    #touch { display:none; position:absolute; inset:auto 12px 12px; justify-content:space-between; pointer-events:none; z-index:3; }
+    .controls { display:flex; gap:8px; align-items:flex-end; }
+    .touchbtn { width:68px; height:68px; border:2px solid #e7d8ada0; border-radius:50%; background:#17172e99; color:#e7d8ad; font:900 20px "Courier New",monospace; pointer-events:auto; touch-action:none; box-shadow:2px 2px #090816; }
+    .touchbtn.action { width:76px; height:76px; border-color:#dc4c4caa; }
+    #toast { position:absolute; left:50%; bottom:86px; transform:translateX(-50%); padding:8px 12px; background:#090816dd; border:1px solid #e7d8ad88; opacity:0; transition:.25s; white-space:nowrap; font-size:12px; }
+    #toast.show { opacity:1; }
+    @media (pointer:coarse) { #touch { display:flex; } }
+  </style>
+</head>
+<body>
+<div id="game">
+  <canvas id="c"></canvas>
+  <div id="ui">
+    <div class="topbar"><div id="health"></div><div id="stats"></div></div>
+    <div id="roomTitle"></div>
+    <div id="toast"></div>
+  </div>
+  <div id="overlay"><h1>CRYPT<br>RUNNER</h1><div class="subtitle">A 2-BIT DESCENT</div><button class="prompt" id="start">ENTER THE CRYPT</button></div>
+  <div id="touch">
+    <div class="controls"><button class="touchbtn" data-key="left">◀</button><button class="touchbtn" data-key="right">▶</button></div>
+    <div class="controls"><button class="touchbtn" data-key="jump">↑</button><button class="touchbtn action" data-key="attack">⚔</button></div>
+  </div>
+</div>
+<script>
+const canvas=document.getElementById('c'), ctx=canvas.getContext('2d');
+let W=1280,H=720,scale=1,ground=610;
+function resize(){ const dpr=Math.min(devicePixelRatio||1,2); W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);ctx.imageSmoothingEnabled=false;ground=H-110; }
+addEventListener('resize',resize);resize();
+const keys={},S={running:false,room:1,kills:0,gold:0,shake:0,flash:0,rooms:[],roomName:'THE HOLLOW'};
+const rng=(a,b)=>a+Math.random()*(b-a); const ir=(a,b)=>Math.floor(rng(a,b+1));
+const player={x:120,y:0,w:30,h:46,vx:0,vy:0,face:1,health:5,maxHealth:5,attack:0,inv:0,coins:0,onGround:false,swordCombo:0};
+let platforms=[],enemies=[],particles=[],coins=[],exit={x:0,y:0,w:48,h:74,active:false},camera=0;
+function resetPlayer(){player.x=100;player.y=ground-100;player.vx=player.vy=0;}
+function makeRoom(){
+  platforms=[{x:-100,y:ground,w:280,h:H-ground},{x:180,y:ground-65,w:180,h:65},{x:420,y:ground-125,w:150,h:125},{x:650,y:ground-55,w:230,h:55},{x:880,y:ground,w:400,h:H-ground}];
+  enemies=[];coins=[];
+  const count=Math.min(1+S.room,5); for(let i=0;i<count;i++){ let x=360+i*135+rng(-30,30); enemies.push({x,y:ground-42,w:32,h:42,vx:rng(-.5,.5),vy:0,health:1+Math.floor(S.room/4),maxHealth:1+Math.floor(S.room/4),cool:ir(20,90),type:i%3===2?'brute':'slime',dead:false,hit:0}); }
+  for(let i=0;i<ir(2,5);i++) coins.push({x:ir(300,780),y:ground-110-i*10,vx:rng(-1,1),vy:rng(-3,-1),got:false});
+  exit={x:1150,y:ground-74,w:42,h:74,active:false}; resetPlayer();S.roomName=['THE HOLLOW','THE SUNKEN HALL','THE BONE CRYPT','THE DEAD AARON','ASHEN KEEP','THE FINAL GATE'][Math.min(S.room-1,5)];
+  showTitle();
+}
+function showTitle(){const el=document.getElementById('roomTitle');el.textContent=`ROOM ${S.room} // ${S.roomName}`;el.style.opacity=1;setTimeout(()=>el.style.opacity=0,1800);}
+function start(){document.getElementById('overlay').classList.add('hidden');S.running=true;S.room=1;S.kills=0;S.gold=0;player.health=player.maxHealth;makeRoom();}
+document.getElementById('start').onclick=start;
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(['ArrowLeft','ArrowRight','ArrowUp',' ','z','Z','x','X'].includes(e.key))e.preventDefault();if(!S.running&&e.key==='Enter')start();});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+// fallback corrected key names
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.code==='Space')keys.jump=true;if(e.code==='KeyZ'||e.code==='KeyX')keys.attack=true;});
+addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=false;if(e.code==='Space')keys.jump=false;if(e.code==='KeyZ'||e.code==='KeyX')keys.attack=false;});
+document.querySelectorAll('.touchbtn').forEach(b=>{const k=b.dataset.key;const down=e=>{e.preventDefault();keys[k]=true};const up=e=>{e.preventDefault();keys[k]=false};b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('pointerleave',up);});
+function rects(a,b){return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y}
+function burst(x,y,n,col){for(let i=0;i<n;i++)particles.push({x,y,vx:rng(-3,3),vy:rng(-4,1),life:ir(18,35),col});}
+function toast(t){const el=document.getElementById('toast');el.textContent=t;el.classList.add('show');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),1000);}
+function update(){if(!S.running)return;
+  if(keys.left||keys.a)player.vx-=.65;if(keys.right||keys.d)player.vx+=.65;
+  player.vx*=.82;player.vx=Math.max(-5,Math.min(5,player.vx));
+  if((keys.jump||keys.w||keys.arrowup)&&player.onGround){player.vy=-11.5;player.onGround=false;burst(player.x+15,player.y+46,4,'#7b6a67');}
+  if((keys.attack||keys.x||keys.z)&&player.attack<=0){player.attack=18;burst(player.x+(player.face>0?45:-18),player.y+24,3,'#e7d8ad');}
+  if(player.attack>0)player.attack--;
+  if(player.inv>0)player.inv--;
+  player.vy+=.65;player.vy=Math.min(13,player.vy); player.x+=player.vx; player.y+=player.vy;player.onGround=false;
+  for(const p of platforms){if(rects(player,p)&&player.vy>=0&&player.y+player.h-p.y<22){player.y=p.y-player.h;player.vy=0;player.onGround=true;}}
+  if(player.x<0)player.x=0;if(player.x>1180)player.x=1180;if(player.y>H+100){damage(1,true);player.x=100;player.y=ground-100;player.vy=0;}
+  for(const e of enemies){if(e.dead)continue;e.hit>0&&e.hit--;e.vy+=.65;e.vy=Math.min(12,e.vy);const dir=Math.sign(player.x-e.x);if(Math.abs(player.x-e.x)<180)e.vx+=(dir*.035);e.vx*=.96;e.vx=Math.max(-1.5,Math.min(1.5,e.vx));e.x+=e.vx;e.y+=e.vy;e.onGround=false;for(const p of platforms){if(rects(e,p)&&e.vy>=0&&e.y+p.h-p.y<20){e.y=p.y-e.h;e.vy=0;e.onGround=true;}}
+    if(rects(player,e)&&player.inv<=0)damage(e.type==='brute'?2:1,false);
+    if(player.attack>5){const sx=player.face>0?player.x+20:player.x-35,sy=player.y+5,sw=50,sh=38;if(rects({x:sx,y:sy,w:sw,h:sh},e)){e.health--;e.hit=8;e.vx=player.face*4;e.vy=-2;player.attack=Math.min(player.attack,10);burst(e.x+16,e.y+20,7,'#dc4c4c');if(e.health<=0){e.dead=true;S.kills++;S.gold+=ir(2,5);burst(e.x+16,e.y+20,12,'#e0b64b');}}}
+  }
+  for(const c of coins){if(c.got)continue;c.vy+=.15;c.x+=c.vx;c.y+=c.vy;if(c.y>ground-15)c.y=ground-15,c.vy*=-.45;if(rects(player,{x:c.x-8,y:c.y-8,w:16,h:16}))c.got=true,S.gold++,S.kills>=0;}
+  for(const p of particles){p.x+=p.vx;p.y+=p.vy;p.vy+=.16;p.life--;}
+  particles=particles.filter(p=>p.life>0);
+  const alive=enemies.filter(e=>!e.dead).length;if(alive===0)exit.active=true;
+  if(exit.active&&rects(player,exit)){S.room++;if(S.room>6)win();else {if(player.health<player.maxHealth&&S.room%2===0)player.health++;makeRoom();}}
+  if(player.x>700)camera+=(player.x-700-camera)*.08;else camera*=.92;camera=Math.max(0,Math.min(0,camera));
+  S.shake=Math.max(0,S.shake-1);
+}
+function damage(n,fall){if(player.inv>0&&fall===false)return;player.health-=n;player.inv=75;S.shake=10;burst(player.x+15,player.y+20,10,'#dc4c4c');if(fall){player.vy=-4;}else{player.vx=-player.face*5;player.vy=-5;}if(player.health<=0){gameOver();}}
+function gameOver(){S.running=false;const o=document.getElementById('overlay');o.classList.remove('hidden');o.innerHTML='<h1 style="font-size:60px">YOU DIED</h1><div class="subtitle">THE CRYPT CLAIMS ANOTHER</div><button class="prompt" id="retry">DESCEND AGAIN</button>';document.getElementById('retry').onclick=()=>location.reload();}
+function win(){S.running=false;const o=document.getElementById('overlay');o.classList.remove('hidden');o.innerHTML=`<h1 style="font-size:58px">ESCAPED</h1><div class="subtitle">${S.gold} GOLD // ${S.kills} SOULS</div><button class="prompt" id="retry">RUN AGAIN</button`;document.getElementById('retry').onclick=()=>location.reload();}
+function px(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h));}
+function draw(){ctx.save();if(S.shake)ctx.translate(ir(-S.shake,S.shake),ir(-S.shake,S.shake));
+  // sky
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#11112f');g.addColorStop(1,'#151525');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // moon / back columns
+  ctx.fillStyle='#b9c6b1';ctx.beginPath();ctx.arc(W*.72,135,55,0,Math.PI*2);ctx.fill();ctx.fillStyle='#11112f';ctx.beginPath();ctx.arc(W*.72+18,125,55,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#0d0d20';for(let i=0;i<14;i++){const x=i*110-camera*.25%110;px(x,ground-220,50,220,'#0d0d20');px(x-10,ground-225,70,18,'#17172d');}
+  // parallax spikes
+  ctx.fillStyle='#17172e';for(let i=0;i<12;i++){const x=i*150-camera*.45%150;ctx.beginPath();ctx.moveTo(x,ground);ctx.lineTo(x+70,ground-100-rng(0,25));ctx.lineTo(x+140,ground);ctx.fill();}
+  // platforms
+  for(const p of platforms){px(p.x-camera,p.y,p.w,p.h,'#25243a');px(p.x-camera,p.y,p.w,8,'#4d4b62');for(let x=p.x+12;x<p.x+p.w;x+=24){px(x-camera,p.y+17,10,4,'#191829');}}
+  // chains
+  ctx.fillStyle='#77758b';for(let x=260;x<1100;x+=270){for(let y=0;y<ground-170;y+=18){ctx.fillRect(x-camera,y,3,10);}}
+  // exit
+  px(exit.x-camera,exit.y,exit.w,exit.h,exit.active?'#e0b64b':'#28243a');px(exit.x+7-camera,exit.y+9,28,65,exit.active?'#7d5c2d':'#0a0914');px(exit.x+12-camera,exit.y+15,18,59,exit.active?'#e0b64b':'#17172b');
+  // coins
+  for(const c of coins){if(!c.got){px(c.x-camera-6,c.y-8,12,16,'#e0b64b');px(c.x-camera-2,c.y-5,4,10,'#fff0a1');}}
+  // enemies
+  for(const e of enemies){if(e.dead)continue;const ex=e.x-camera;const col=e.type==='brute'?'#8a3d55':'#627c62';px(ex,e.y,e.w,e.h,col);px(ex+(e.vx>=0?18:5),e.y+10,9,7,'#e7d8ad');px(ex+(e.vx>=0?21:8),e.y+12,4,4,'#090816');px(ex+4,e.y+e.h-8,24,8,'#3f3a4f');if(e.hit)px(ex,e.y,e.w,e.h,'#f1e5b6');}
+  // player
+  if(!(player.inv>0&&Math.floor(player.inv/5)%2===0)){const pxp=player.x-camera,py=player.y;px(pxp,py+8,30,38,'#d5c79b');px(pxp+(player.face>0?7:-2),py,28,16,'#5f86a1');px(pxp+8,py+12,14,10,'#dabf8d');px(pxp+12,py+16,4,4,'#090816');px(pxp+4,py+38,8,8,'#7a4d55');px(pxp+18,py+38,8,8,'#7a4d55');if(player.attack>0){const sx=player.face>0?pxp+28:pxp-24;px(sx,py+18,26,5,'#ece0b0');px(sx+(player.face>0?22:-2),py+14,6,13,'#ece0b0');}}
+  // particles
+  for(const p of particles)px(p.x-camera,p.y,4,4,p.col);
+  ctx.restore();
+  updateUI();
+}
+function updateUI(){let h='';for(let i=0;i<player.maxHealth;i++)h+=`<div class="heart ${i>=player.health?'empty':''}"></div>`;document.getElementById('health').innerHTML=h;document.getElementById('stats').innerHTML=`GOLD ${String(S.gold).padStart(3,'0')}<br>ROOM ${S.room}/6`;
+document.querySelector('.topbar').style.visibility=S.running?'visible':'hidden';
+}
+function loop(){update();draw();requestAnimationFrame(loop);}loop();
+</script>
+</body>
+</html>
